@@ -1,7 +1,7 @@
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
-app.MapGet("/", () => "Hello from ASP.NET Core running in Kubernetes!");
+app.MapGet("/", () => "Hello from ASP.NET Core running in Kubernetes! SEE YOU SOON!");
 
 app.MapGet("/api/hello", () => new
 {
