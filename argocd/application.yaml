@@ -8,13 +8,14 @@ spec:
   source:
     repoURL: https://github.com/adebayomiFarinde/dotnet-k8s-demo.git
     targetRevision: main
-    path: k8s
+    path: dotnet-chart
+    helm:
+      releaseName: dotnet-k8s-demo
+      valueFiles:
+        - values.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: dotnet-demo
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - CreateNamespace=true

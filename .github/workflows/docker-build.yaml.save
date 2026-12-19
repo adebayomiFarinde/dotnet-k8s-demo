@@ -1,0 +1,98 @@
+name: Build and Deploy .NET API
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'DotnetApp/**'
+      - '.github/workflows/docker-build.yaml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dotnet-k8s-demo-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./DotnetApp
+          file: ./DotnetApp/Dockerfile
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/dotnet-k8s-demo:${{ github.sha }}
+
+      - name: Update Kubernetes deployment manifest
+        env:
+          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          manifest = Path("k8s/deployment.yaml")
+          content = manifest.read_text()
+
+          image = (
+              f"{os.environ['DOCKER_USER']}"
+              f"/dotnet-k8s-demo:{os.environ['IMAGE_TAG']}"
+          )
+
+          pattern = (
+              r"(?m)^(\s*image:\s*)"
+              r"\S+/dotnet-k8s-demo:\S+\s*$"
+          )
+
+          updated, count = re.subn(
+              pattern,
+              lambda match: match.group(1) + image,
+              content
+          )
+
+          if count != 1:
+              raise SystemExit(
+                  f"Expected one application image, found {count}"
+              )
+
+          manifest.write_text(updated)
+          print(f"Updated deployment image to {image}")
+          PY
+
+      - name: Commit and push deployment update
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add k8s/deployment.yaml
+
+          if git diff --cached --quiet; then
+            echo "No deployment changes required"
+            exit 0
+          fi
+
+          git commit -m "ci: deploy image ${{ github.sha }} [skip ci]"
+          git push origin HEAD:main

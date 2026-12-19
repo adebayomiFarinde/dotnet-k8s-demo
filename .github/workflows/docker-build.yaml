@@ -45,42 +45,31 @@ jobs:
           push: true
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/dotnet-k8s-demo:${{ github.sha }}
 
-      - name: Update Kubernetes deployment manifest
+      - name: Update Helm image tag
         env:
-          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           python3 - <<'PY'
           import os
-          import re
           from pathlib import Path
 
-          manifest = Path("k8s/deployment.yaml")
-          content = manifest.read_text()
+          path = Path("dotnet-chart/values.yaml")
+          content = path.read_text()
 
-          image = (
-              f"{os.environ['DOCKER_USER']}"
-              f"/dotnet-k8s-demo:{os.environ['IMAGE_TAG']}"
-          )
-
-          pattern = (
-              r"(?m)^(\s*image:\s*)"
-              r"\S+/dotnet-k8s-demo:\S+\s*$"
-          )
+          import re
 
           updated, count = re.subn(
-              pattern,
-              lambda match: match.group(1) + image,
+              r'(?m)^(\s*tag:\s*).*$',
+              lambda match: match.group(1) + '"' + os.environ["IMAGE_TAG"] + '"',
               content
           )
 
           if count != 1:
               raise SystemExit(
-                  f"Expected one application image, found {count}"
+                  f"Expected exactly one image tag, found {count}"
               )
 
-          manifest.write_text(updated)
-          print(f"Updated deployment image to {image}")
+          path.write_text(updated)
           PY
 
       - name: Commit and push deployment update
