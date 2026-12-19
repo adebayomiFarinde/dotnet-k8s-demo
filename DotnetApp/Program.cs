@@ -1,7 +1,7 @@
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
-app.MapGet("/", () => "Hello from ASP.NET Core running in Kubernetes! SEE YOU SOON!");
+app.MapGet("/", () => "This is an Automated CICD for .Net Application API");
 
 app.MapGet("/api/hello", () => new
 {
