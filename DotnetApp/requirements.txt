@@ -1,0 +1,9 @@
+# ASP.NET Core application requirements
+# Informational only: .NET does not install packages from this file.
+
+.NET SDK: 10.0
+ASP.NET Core Runtime: 10.0
+Project: DotnetApp.csproj
+Application Port: 8080
+
+# NuGet dependencies are managed in DotnetApp.csproj.
