@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: dotnet-k8s-demo
-          image: adebayomifm/dotnet-k8s-demo:073765514d74da96b048ffb47db64443f743df38
+          image: adebayomifm/dotnet-k8s-demo:407d1ac9d8d8a3b807166280e94d3e47d9cfac78
           ports:
             - containerPort: 8080
           env:
