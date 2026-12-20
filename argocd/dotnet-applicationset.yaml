@@ -42,6 +42,14 @@ spec:
         server: https://kubernetes.default.svc
         namespace: '{{.namespace}}'
 
+  templatePatch: |
+    spec:
       syncPolicy:
         syncOptions:
           - CreateNamespace=true
+        {{ if eq .env "dev" }}
+        automated:
+          enabled: true
+          prune: false
+          selfHeal: true
+        {{ end }}
