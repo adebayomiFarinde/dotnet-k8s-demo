@@ -1,8 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: adebayomifm/dotnet-k8s-demo
-  tag: 407d1ac9d8d8a3b807166280e94d3e47d9cfac78
+  tag: add188b5b99182048e04757bb3759be1d2cd4eec
 
 resources:
   requests:

@@ -1,0 +1,47 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+
+metadata:
+  name: dotnet-platform
+  namespace: argocd
+
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+
+  generators:
+    - list:
+        elements:
+          - env: dev
+            namespace: dotnet-dev
+            valuesFile: values-dev.yaml
+
+          - env: staging
+            namespace: dotnet-staging
+            valuesFile: values-staging.yaml
+
+  template:
+    metadata:
+      name: 'dotnet-{{.env}}'
+
+    spec:
+      project: default
+
+      source:
+        repoURL: https://github.com/adebayomiFarinde/dotnet-k8s-demo.git
+        targetRevision: main
+        path: dotnet-chart
+
+        helm:
+          releaseName: 'dotnet-{{.env}}'
+          valueFiles:
+            - '{{.valuesFile}}'
+
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{.namespace}}'
+
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true

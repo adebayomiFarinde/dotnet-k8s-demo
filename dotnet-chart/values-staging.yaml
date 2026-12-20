@@ -1,0 +1,12 @@
+replicaCount: 2
+
+image:
+  tag: add188b5b99182048e04757bb3759be1d2cd4eec
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
