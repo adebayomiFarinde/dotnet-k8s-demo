@@ -54,7 +54,7 @@ jobs:
           from pathlib import Path
           import re
 
-          path = Path("dotnet-chart/values.yaml")
+          path = Path("dotnet-chart/values-dev.yaml")
 
           content = path.read_text()
 
