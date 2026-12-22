@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  tag: "5084801583aecf30ab6285dbd55c8ef139066f4e"
+  tag: "a43653b46616b7ee24881907609bfb8624e815e5"
 
 resources:
   requests:
