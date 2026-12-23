@@ -5,12 +5,31 @@
 .env
 *.user
 .terraform/
-*.tfstate
-*.tfstate.*
-crash.log
-crash.*.log
-*.tfplan
-*.tfvars
-!*.tfvars.example
 !*.tfvars.example
 *-state-backup.json
+# Terraform working directories
+**/.terraform/*
+
+# Terraform state
+*.tfstate
+*.tfstate.*
+
+# Terraform plan files
+*.tfplan
+*.tfplan.*
+
+# Sensitive variables
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Crash logs
+crash.log
+crash.*.log
+
+# Local state backups
+*-state-backup.json
+
+# Generated local lab files
+platform.txt
+dotnet-k8s-demo-*.txt
