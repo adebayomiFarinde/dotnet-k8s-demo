@@ -12,3 +12,5 @@ crash.*.log
 *.tfplan
 *.tfvars
 !*.tfvars.example
+!*.tfvars.example
+*-state-backup.json
