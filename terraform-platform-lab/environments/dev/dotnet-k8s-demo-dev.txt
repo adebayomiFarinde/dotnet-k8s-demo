@@ -1,0 +1,4 @@
+Project: dotnet-k8s-demo
+Environment: dev
+Owner: Adebayomi
+Managed By: Terraform
