@@ -38,12 +38,12 @@ jobs:
         uses: hashicorp/setup-terraform@v4
 
       - name: Check Terraform formatting
-        run: terraform fmt -check -recursive
+        run: terraform fmt -check -recursive terraform-platform-lab
 
       - name: Initialize Terraform without backend
-        working-directory: environments/${{ matrix.environment }}
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
         run: terraform init -backend=false -input=false
 
       - name: Validate Terraform configuration
-        working-directory: environments/${{ matrix.environment }}
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
         run: terraform validate -no-color
