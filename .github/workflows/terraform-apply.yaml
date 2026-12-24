@@ -1,0 +1,32 @@
+name: Terraform Apply Approval Exercise
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Select deployment environment
+        required: true
+        type: choice
+        options:
+          - dev
+          - staging
+
+permissions:
+  contents: read
+
+jobs:
+  deployment-exercise:
+    name: Deployment Approval Exercise
+    runs-on: ubuntu-latest
+
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Confirm deployment context
+        run: |
+          echo "Selected environment: ${{ inputs.environment }}"
+          echo "This is an approval exercise."
+          echo "No Terraform infrastructure changes will be applied."
