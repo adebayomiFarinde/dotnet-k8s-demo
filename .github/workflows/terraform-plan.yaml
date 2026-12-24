@@ -9,20 +9,29 @@ on:
       - '.github/workflows/terraform-plan.yaml'
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
   terraform-plan:
-    name: Terraform Plan - Dev
+    name: Terraform Plan - ${{ matrix.environment }}
     runs-on: ubuntu-latest
 
-    # Only run for branches within this repository.
     if: github.event.pull_request.head.repo.full_name == github.repository
+
+    permissions:
+      contents: read
+      id-token: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - dev
+          - staging
 
     defaults:
       run:
-        working-directory: terraform-platform-lab/environments/dev
+        shell: bash
 
     steps:
       - name: Checkout repository
@@ -39,15 +48,18 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Terraform Init
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
         env:
           ARM_USE_AZUREAD: "true"
           ARM_USE_CLI: "true"
         run: terraform init -input=false
 
       - name: Terraform Validate
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
         run: terraform validate -no-color
 
       - name: Terraform Plan
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
         env:
           ARM_USE_AZUREAD: "true"
           ARM_USE_CLI: "true"
