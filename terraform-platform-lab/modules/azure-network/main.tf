@@ -41,17 +41,17 @@ resource "azurerm_network_security_group" "app_dev" {
 }
 
 resource "azurerm_network_security_rule" "deny_internet_app" {
-  name                        = "Deny-Internet-Inbound"
-  priority                    = 200
-  direction                   = "Inbound"
-  access                      = "Deny"
-  protocol                    = "*"
+  name      = "Deny-Internet-Inbound"
+  priority  = 200
+  direction = "Inbound"
+  access    = "Deny"
+  protocol  = "*"
 
-  source_port_range           = "*"
-  destination_port_range      = "*"
+  source_port_range      = "*"
+  destination_port_range = "*"
 
-  source_address_prefix       = "Internet"
-  destination_address_prefix  = "*"
+  source_address_prefix      = "Internet"
+  destination_address_prefix = "*"
 
   resource_group_name         = var.resource_group_name
   network_security_group_name = azurerm_network_security_group.app_dev.name
