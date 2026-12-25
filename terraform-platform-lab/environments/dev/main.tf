@@ -4,6 +4,11 @@ terraform {
       source  = "hashicorp/local"
       version = "~> 2.5"
     }
+
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
   }
 }
 
