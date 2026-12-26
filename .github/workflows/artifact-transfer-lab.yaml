@@ -1,0 +1,47 @@
+name: Artifact Transfer Lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create-artifact:
+    name: Create Training Artifact
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Create sample file
+        run: |
+          echo "Platform Engineering Artifact Lab" > training-artifact.txt
+          echo "Commit: $GITHUB_SHA" >> training-artifact.txt
+
+      - name: Calculate checksum
+        run: sha256sum training-artifact.txt > training-artifact.sha256
+
+      - name: Upload training artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-artifact
+          path: |
+            training-artifact.txt
+            training-artifact.sha256
+          retention-days: 1
+
+  verify-artifact:
+    name: Verify Training Artifact
+    needs: create-artifact
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download training artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: training-artifact
+
+      - name: Verify checksum
+        run: sha256sum -c training-artifact.sha256
+
+      - name: Display verified content
+        run: cat training-artifact.txt
