@@ -1,0 +1,73 @@
+name: Terraform Plan
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'terraform-platform-lab/**'
+      - '.github/workflows/terraform-plan.yaml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-plan:
+    name: Terraform Plan - ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+
+    environment: ${{ matrix.environment }}
+
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+
+    permissions:
+      contents: read
+      id-token: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - dev
+          - staging
+    env:
+      TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
+        env:
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "true"
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
+        run: terraform validate -no-color
+
+      - name: Terraform Plan
+        working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
+        env:
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "true"
+        run: terraform plan -input=false -no-color
