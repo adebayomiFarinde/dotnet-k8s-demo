@@ -56,6 +56,15 @@ jobs:
         working-directory: terraform-platform-lab/environments/dev
         run: terraform show -no-color tfplan
 
+      - name: Calculate Terraform plan checksum
+        working-directory: terraform-platform-lab/environments/dev
+        run: sha256sum tfplan
+
+      - name: Summarize Terraform plan
+        working-directory: terraform-platform-lab/environments/dev
+        run: |
+          terraform show -no-color tfplan >> "$GITHUB_STEP_SUMMARY"
+
   approval-checkpoint:
     name: Approval Checkpoint
     needs: plan
