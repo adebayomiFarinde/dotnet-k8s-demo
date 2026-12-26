@@ -1,0 +1,91 @@
+name: Exact Plan Verification Lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exact-plan-verification-lab
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Create Training Plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    outputs:
+      checksum: ${{ steps.metadata.outputs.checksum }}
+      commit_sha: ${{ steps.metadata.outputs.commit_sha }}
+
+    steps:
+      - name: Create harmless training artifact
+        run: |
+          echo "Training environment: staging" > training-plan.txt
+          echo "Commit: $GITHUB_SHA" >> training-plan.txt
+          echo "Run: $GITHUB_RUN_ID" >> training-plan.txt
+
+      - name: Record trusted metadata
+        id: metadata
+        run: |
+          CHECKSUM="$(sha256sum training-plan.txt | awk '{print $1}')"
+
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Upload training artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-plan
+          path: training-plan.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  approval:
+    name: Approve Training Plan
+    needs: plan
+    runs-on: ubuntu-latest
+
+    environment: staging-apply
+
+    steps:
+      - name: Confirm approval
+        run: |
+          echo "Training plan approval completed."
+          echo "No Azure resources have been changed."
+
+  verify-plan:
+    name: Verify Approved Training Plan
+    needs:
+      - plan
+      - approval
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download training artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: training-plan
+
+      - name: Verify checksum and commit
+        env:
+          EXPECTED_CHECKSUM: ${{ needs.plan.outputs.checksum }}
+          EXPECTED_COMMIT: ${{ needs.plan.outputs.commit_sha }}
+        run: |
+          ACTUAL_CHECKSUM="$(sha256sum training-plan.txt | awk '{print $1}')"
+
+          if [ "$ACTUAL_CHECKSUM" != "$EXPECTED_CHECKSUM" ]; then
+            echo "Checksum verification failed."
+            exit 1
+          fi
+
+          if ! grep -Fxq "Commit: $EXPECTED_COMMIT" training-plan.txt; then
+            echo "Commit verification failed."
+            exit 1
+          fi
+
+          echo "Training artifact verification succeeded."
+          echo "No Terraform Apply was executed."
