@@ -1,0 +1,38 @@
+name: Test Azure OIDC - Staging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-oidc:
+    name: Verify Staging Azure Authentication
+    runs-on: ubuntu-latest
+    environment: staging-apply
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure identity and subscription
+        run: |
+          az account show \
+            --query "{Subscription:name,SubscriptionId:id,TenantId:tenantId}" \
+            --output table
+
+      - name: Verify staging resource group access
+        run: |
+          az group show \
+            --name rg-platform-staging \
+            --query "{Name:name,Location:location}" \
+            --output table
