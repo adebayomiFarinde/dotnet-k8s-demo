@@ -1,0 +1,82 @@
+name: Terraform Governance Lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-governance-lab
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Generate Terraform Plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    environment: dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform-platform-lab/environments/dev
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Initialize Terraform
+        env:
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "true"
+        run: terraform init -input=false
+
+      - name: Validate Terraform
+        run: terraform validate -no-color
+
+      - name: Generate saved plan
+        env:
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "true"
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Calculate plan checksum
+        run: sha256sum tfplan
+
+      - name: Display plan
+        run: terraform show -no-color tfplan
+
+  approval-checkpoint:
+    name: Review and Approve
+    needs: plan
+    runs-on: ubuntu-latest
+
+    environment: dev-apply
+
+    steps:
+      - name: Confirm approval checkpoint
+        run: |
+          echo "Terraform planning completed."
+          echo "Deployment approval checkpoint reached."
+          echo "No infrastructure changes have been applied."
