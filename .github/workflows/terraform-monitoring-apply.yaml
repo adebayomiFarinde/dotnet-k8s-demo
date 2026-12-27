@@ -33,7 +33,11 @@ jobs:
       TF_VAR_resource_group_name: rg-platform-dev
       TF_VAR_location: uksouth
       ARM_USE_AZUREAD: "true"
-      ARM_USE_CLI: "true"
+      ARM_USE_OIDC: "true"
+      ARM_USE_CLI: "false"
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
     outputs:
       checksum: ${{ steps.metadata.outputs.checksum }}
@@ -144,7 +148,11 @@ jobs:
       TF_VAR_resource_group_name: rg-platform-dev
       TF_VAR_location: uksouth
       ARM_USE_AZUREAD: "true"
-      ARM_USE_CLI: "true"
+      ARM_USE_OIDC: "true"
+      ARM_USE_CLI: "false"
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
     steps:
       - name: Checkout approved commit
