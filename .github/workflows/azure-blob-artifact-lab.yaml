@@ -1,0 +1,130 @@
+name: Azure Blob Artifact Integration Lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-blob-artifact-lab
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload Training Artifact
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    outputs:
+      checksum: ${{ steps.metadata.outputs.checksum }}
+      blob_name: ${{ steps.metadata.outputs.blob_name }}
+
+    steps:
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Create Training Artifact
+        run: |
+          printf '%s\n' \
+            "Environment: dev" \
+            "Commit: $GITHUB_SHA" \
+            "Run: $GITHUB_RUN_ID" \
+            > training-plan.txt
+
+      - name: Record Artifact Metadata
+        id: metadata
+        run: |
+          CHECKSUM="$(sha256sum training-plan.txt | awk '{print $1}')"
+          BLOB_NAME="training/dev/${GITHUB_RUN_ID}/${GITHUB_SHA}/training-plan.txt"
+
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "blob_name=$BLOB_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to Azure Blob Storage
+        env:
+          STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+          BLOB_NAME: ${{ steps.metadata.outputs.blob_name }}
+        run: |
+          az storage blob upload \
+            --account-name "$STORAGE_ACCOUNT" \
+            --container-name terraform-plans \
+            --name "$BLOB_NAME" \
+            --file training-plan.txt \
+            --auth-mode login \
+            --overwrite false
+
+  approval:
+    name: Approve Artifact
+    needs: upload
+    runs-on: ubuntu-latest
+    environment: dev-apply
+
+    steps:
+      - name: Approval Confirmed
+        run: |
+          echo "Artifact approval checkpoint completed."
+          echo "No Terraform Apply has been executed."
+
+  verify:
+    name: Download and Verify Artifact
+    needs:
+      - upload
+      - approval
+
+    runs-on: ubuntu-latest
+    environment: dev-apply
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Download Training Artifact
+        env:
+          STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+          BLOB_NAME: ${{ needs.upload.outputs.blob_name }}
+        run: |
+          az storage blob download \
+            --account-name "$STORAGE_ACCOUNT" \
+            --container-name terraform-plans \
+            --name "$BLOB_NAME" \
+            --file downloaded-training-plan.txt \
+            --auth-mode login
+
+      - name: Verify Artifact Integrity
+        env:
+          EXPECTED_CHECKSUM: ${{ needs.upload.outputs.checksum }}
+          EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_RUN: ${{ github.run_id }}
+        run: |
+          ACTUAL_CHECKSUM="$(sha256sum downloaded-training-plan.txt | awk '{print $1}')"
+
+          if [ "$ACTUAL_CHECKSUM" != "$EXPECTED_CHECKSUM" ]; then
+            echo "Artifact checksum mismatch."
+            exit 1
+          fi
+
+          grep -Fxq "Environment: dev" downloaded-training-plan.txt
+          grep -Fxq "Commit: $EXPECTED_COMMIT" downloaded-training-plan.txt
+          grep -Fxq "Run: $EXPECTED_RUN" downloaded-training-plan.txt
+
+          echo "Artifact integrity verified."
+          echo "Commit and workflow run verified."
+          echo "No Terraform Apply was executed."
