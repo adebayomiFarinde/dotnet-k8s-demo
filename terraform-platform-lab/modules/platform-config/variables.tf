@@ -6,6 +6,11 @@ variable "project_name" {
 variable "environment" {
   description = "Target environment"
   type        = string
+
+  validation {
+    condition     = contains(["dev", "staging"], var.environment)
+    error_message = "Environment must be dev or staging."
+  }
 }
 
 variable "owner" {

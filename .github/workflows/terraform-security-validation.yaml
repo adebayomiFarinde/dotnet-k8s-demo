@@ -1,0 +1,60 @@
+name: Terraform Security Validation
+
+on:
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-validation:
+    name: Terraform Format and Validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive terraform-platform-lab
+
+      - name: Initialize development configuration
+        working-directory: terraform-platform-lab/environments/dev
+        run: terraform init -backend=false -input=false
+
+      - name: Validate development configuration
+        working-directory: terraform-platform-lab/environments/dev
+        run: terraform validate -no-color
+
+      - name: Initialize staging configuration
+        working-directory: terraform-platform-lab/environments/staging
+        run: terraform init -backend=false -input=false
+
+      - name: Validate staging configuration
+        working-directory: terraform-platform-lab/environments/staging
+        run: terraform validate -no-color
+
+  terraform-security:
+    name: Terraform Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run Checkov
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform-platform-lab
+          framework: terraform
