@@ -116,7 +116,7 @@ jobs:
               ]
               ==
               [{
-                "address": "azurerm_log_analytics_workspace.platform",
+                "address": "azurerm_monitor_diagnostic_setting.subscription_activity",
                 "actions": ["create"]
               }]
             '
