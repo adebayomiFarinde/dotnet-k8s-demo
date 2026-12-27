@@ -15,6 +15,7 @@ jobs:
     name: Plan Azure Monitoring
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+
     environment: dev
 
     permissions:
@@ -52,30 +53,31 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Terraform Init
+      - name: Initialize Terraform
         env:
           STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
         run: |
           test -n "$STORAGE_ACCOUNT"
+
           terraform init -input=false \
             -backend-config="storage_account_name=$STORAGE_ACCOUNT"
 
-      - name: Terraform Format Check
+      - name: Check Terraform formatting
         run: terraform fmt -check
 
-      - name: Terraform Validate
+      - name: Validate Terraform
         run: terraform validate -no-color
 
-      - name: Generate Terraform Plan
+      - name: Generate saved Terraform plan
         run: terraform plan -input=false -out=tfplan
 
-      - name: Display Terraform Plan
+      - name: Display Terraform plan
         run: terraform show -no-color tfplan
 
-      - name: Calculate Plan Checksum
+      - name: Calculate plan checksum
         run: sha256sum tfplan
 
-      - name: Confirm Planning Complete
+      - name: Confirm planning completed
         run: |
           echo "Azure monitoring Terraform plan generated."
           echo "No infrastructure changes have been applied."
@@ -84,10 +86,11 @@ jobs:
     name: Monitoring Approval Checkpoint
     needs: plan
     runs-on: ubuntu-latest
+
     environment: dev-apply
 
     steps:
-      - name: Confirm Approval
+      - name: Confirm approval
         run: |
           echo "Monitoring deployment approval checkpoint completed."
-          echo "Terraform Apply is not enabled yet."
+          echo "Terraform Apply remains disabled."
