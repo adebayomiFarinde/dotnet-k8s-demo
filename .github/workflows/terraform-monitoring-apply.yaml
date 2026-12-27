@@ -81,16 +81,45 @@ jobs:
       - name: Generate saved Terraform plan
         run: terraform plan -input=false -out=tfplan
 
-      - name: Generate Terraform plan summary
+      - name: Generate sanitized change summary
         run: |
-          echo "## Terraform Monitoring Deployment" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+
+          echo "## Terraform Monitoring Plan" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Environment: Development" >> "$GITHUB_STEP_SUMMARY"
-          echo "Resource group: rg-platform-dev" >> "$GITHUB_STEP_SUMMARY"
-          echo "Terraform root: terraform-platform-lab/monitoring" >> "$GITHUB_STEP_SUMMARY"
           echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Environment: dev" >> "$GITHUB_STEP_SUMMARY"
+          echo "Terraform root: terraform-platform-lab/monitoring" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Saved Terraform plan generated for review." >> "$GITHUB_STEP_SUMMARY"
+
+          echo "### Planned resource changes" >> "$GITHUB_STEP_SUMMARY"
+
+          terraform show -json tfplan |
+            jq -r '
+              .resource_changes[]?
+              | select(.change.actions != ["no-op"])
+              | "\(.address): \(.change.actions | join(","))"
+            ' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify expected monitoring changes
+        run: |
+          set -euo pipefail
+
+          terraform show -json tfplan |
+            jq -e '
+              [.resource_changes[]?
+                | select(.change.actions != ["no-op"])
+                | {
+                    address: .address,
+                    actions: .change.actions
+                  }
+              ]
+              ==
+              [{
+                "address": "azurerm_log_analytics_workspace.platform",
+                "actions": ["create"]
+              }]
+            '
 
       - name: Record Terraform plan metadata
         id: metadata
@@ -217,8 +246,32 @@ jobs:
 
           echo "Terraform plan integrity verified."
 
-      - name: Deployment safety checkpoint
+      - name: Verify approved deployment scope
         run: |
-          echo "Approved Terraform plan downloaded."
-          echo "Integrity verification succeeded."
-          echo "Terraform Apply remains disabled."
+          set -euo pipefail
+
+          terraform show -json tfplan |
+            jq -e '
+              [.resource_changes[]?
+                | select(.change.actions != ["no-op"])
+                | {
+                    address: .address,
+                    actions: .change.actions
+                  }
+              ]
+              ==
+              [{
+                "address": "azurerm_log_analytics_workspace.platform",
+                "actions": ["create"]
+              }]
+            '
+
+
+      - name: Apply approved Terraform plan
+        run: terraform apply -input=false tfplan
+
+      - name: Verify Terraform state
+        run: terraform state list
+
+      - name: Display monitoring outputs
+        run: terraform output
