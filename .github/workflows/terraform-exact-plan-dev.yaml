@@ -1,0 +1,194 @@
+name: Terraform Exact Plan - Dev
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-dev-deployment
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Generate Development Plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: "true"
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform-platform-lab/environments/dev
+
+    outputs:
+      checksum: ${{ steps.metadata.outputs.checksum }}
+      blob_name: ${{ steps.metadata.outputs.blob_name }}
+      commit_sha: ${{ steps.metadata.outputs.commit_sha }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        env:
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "true"
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        run: terraform validate -no-color
+
+      - name: Generate Saved Plan
+        env:
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "true"
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Display Plan for Review
+        run: terraform show -no-color tfplan
+
+      - name: Record Plan Metadata
+        id: metadata
+        run: |
+          CHECKSUM="$(sha256sum tfplan | awk '{print $1}')"
+          BLOB_NAME="dev/${GITHUB_RUN_ID}/${GITHUB_SHA}/tfplan"
+
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "blob_name=$BLOB_NAME" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Saved Plan
+        env:
+          STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+          BLOB_NAME: ${{ steps.metadata.outputs.blob_name }}
+        run: |
+          az storage blob upload \
+            --account-name "$STORAGE_ACCOUNT" \
+            --container-name terraform-plans \
+            --name "$BLOB_NAME" \
+            --file tfplan \
+            --auth-mode login \
+            --overwrite false
+
+  approval:
+    name: Approve Development Plan
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: dev-apply
+
+    steps:
+      - name: Confirm Approval
+        run: |
+          echo "Development Terraform plan approved."
+          echo "Proceeding to verification."
+
+  verify:
+    name: Verify Approved Terraform Plan
+    needs:
+      - plan
+      - approval
+
+    runs-on: ubuntu-latest
+    environment: dev-apply
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: "true"
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform-platform-lab/environments/dev
+
+    steps:
+      - name: Checkout approved commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit_sha }}
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        env:
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "true"
+        run: terraform init -input=false
+
+      - name: Download Approved Plan
+        env:
+          STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+          BLOB_NAME: ${{ needs.plan.outputs.blob_name }}
+        run: |
+          az storage blob download \
+            --account-name "$STORAGE_ACCOUNT" \
+            --container-name terraform-plans \
+            --name "$BLOB_NAME" \
+            --file tfplan \
+            --auth-mode login
+
+      - name: Verify Plan Integrity
+        env:
+          EXPECTED_CHECKSUM: ${{ needs.plan.outputs.checksum }}
+          EXPECTED_COMMIT: ${{ needs.plan.outputs.commit_sha }}
+        run: |
+          ACTUAL_CHECKSUM="$(sha256sum tfplan | awk '{print $1}')"
+
+          if [ "$ACTUAL_CHECKSUM" != "$EXPECTED_CHECKSUM" ]; then
+            echo "Terraform plan checksum mismatch."
+            exit 1
+          fi
+
+          if [ "$GITHUB_SHA" != "$EXPECTED_COMMIT" ]; then
+            echo "Git commit mismatch."
+            exit 1
+          fi
+
+          echo "Saved Terraform plan integrity verified."
+
+      - name: Inspect Verified Plan
+        run: terraform show -no-color tfplan
+
+      - name: Deployment Safety Gate
+        run: |
+          echo "Terraform plan verified successfully."
+          echo "Terraform Apply remains disabled."
+          echo "No infrastructure changes have been applied."
