@@ -114,11 +114,18 @@ jobs:
                     actions: .change.actions
                   }
               ]
+              | sort_by(.address)
               ==
-              [{
-                "address": "azurerm_monitor_diagnostic_setting.subscription_activity",
-                "actions": ["create"]
-              }]
+              ([
+                {
+                  "address": "azurerm_monitor_action_group.platform_alerts",
+                  "actions": ["create"]
+                },
+                {
+                  "address": "azurerm_monitor_scheduled_query_rules_alert_v2.failed_operations",
+                  "actions": ["create"]
+                }
+              ] | sort_by(.address))
             '
 
       - name: Record Terraform plan metadata
