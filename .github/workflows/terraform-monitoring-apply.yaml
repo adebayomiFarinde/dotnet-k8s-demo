@@ -120,7 +120,7 @@ jobs:
               [
                 {
                   "address": "azurerm_portal_dashboard.platform",
-                  "actions": ["create"]
+                  "actions": ["update"]
                 }
               ]
             '
@@ -275,7 +275,7 @@ jobs:
               [
                 {
                   "address": "azurerm_portal_dashboard.platform",
-                  "actions": ["create"]
+                  "actions": ["update"]
                 }
               ]
             '
