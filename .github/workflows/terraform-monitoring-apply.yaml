@@ -30,6 +30,7 @@ jobs:
     env:
       TF_IN_AUTOMATION: "true"
       TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_alert_email: ${{ secrets.TF_VAR_ALERT_EMAIL }}
       TF_VAR_resource_group_name: rg-platform-dev
       TF_VAR_location: uksouth
       ARM_USE_AZUREAD: "true"
@@ -107,14 +108,15 @@ jobs:
 
           terraform show -json tfplan |
             jq -e '
-              [.resource_changes[]?
-                | select(.change.actions != ["no-op"])
-                | {
-                    address: .address,
-                    actions: .change.actions
-                  }
-              ]
-              | sort_by(.address)
+              (
+                [.resource_changes[]?
+                  | select(.change.actions != ["no-op"])
+                  | {
+                      address: .address,
+                      actions: .change.actions
+                    }
+                ] | sort_by(.address)
+              )
               ==
               ([
                 {
@@ -127,6 +129,7 @@ jobs:
                 }
               ] | sort_by(.address))
             '
+
 
       - name: Record Terraform plan metadata
         id: metadata
@@ -181,6 +184,7 @@ jobs:
     env:
       TF_IN_AUTOMATION: "true"
       TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_alert_email: ${{ secrets.TF_VAR_ALERT_EMAIL }}
       TF_VAR_resource_group_name: rg-platform-dev
       TF_VAR_location: uksouth
       ARM_USE_AZUREAD: "true"
@@ -251,6 +255,11 @@ jobs:
             exit 1
           fi
 
+          if [ "$(git rev-parse HEAD)" != "$EXPECTED_COMMIT" ]; then
+            echo "Checked-out commit mismatch."
+            exit 1
+          fi
+
           echo "Terraform plan integrity verified."
 
       - name: Verify approved deployment scope
@@ -259,18 +268,26 @@ jobs:
 
           terraform show -json tfplan |
             jq -e '
-              [.resource_changes[]?
-                | select(.change.actions != ["no-op"])
-                | {
-                    address: .address,
-                    actions: .change.actions
-                  }
-              ]
+              (
+                [.resource_changes[]?
+                  | select(.change.actions != ["no-op"])
+                  | {
+                      address: .address,
+                      actions: .change.actions
+                    }
+                ] | sort_by(.address)
+              )
               ==
-              [{
-                "address": "azurerm_monitor_diagnostic_setting.subscription_activity",
-                "actions": ["create"]
-              }]
+              ([
+                {
+                  "address": "azurerm_monitor_action_group.platform_alerts",
+                  "actions": ["create"]
+                },
+                {
+                  "address": "azurerm_monitor_scheduled_query_rules_alert_v2.failed_operations",
+                  "actions": ["create"]
+                }
+              ] | sort_by(.address))
             '
 
 
