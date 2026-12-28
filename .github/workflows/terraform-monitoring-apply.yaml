@@ -108,26 +108,21 @@ jobs:
 
           terraform show -json tfplan |
             jq -e '
-              (
-                [.resource_changes[]?
-                  | select(.change.actions != ["no-op"])
-                  | {
-                      address: .address,
-                      actions: .change.actions
-                    }
-                ] | sort_by(.address)
-              )
+              [
+                .resource_changes[]?
+                | select(.change.actions != ["no-op"])
+                | {
+                    address: .address,
+                    actions: .change.actions
+                  }
+              ]
               ==
-              ([
+              [
                 {
-                  "address": "azurerm_monitor_action_group.platform_alerts",
-                  "actions": ["create"]
-                },
-                {
-                  "address": "azurerm_monitor_scheduled_query_rules_alert_v2.failed_operations",
+                  "address": "azurerm_portal_dashboard.platform",
                   "actions": ["create"]
                 }
-              ] | sort_by(.address))
+              ]
             '
 
 
@@ -268,26 +263,21 @@ jobs:
 
           terraform show -json tfplan |
             jq -e '
-              (
-                [.resource_changes[]?
-                  | select(.change.actions != ["no-op"])
-                  | {
-                      address: .address,
-                      actions: .change.actions
-                    }
-                ] | sort_by(.address)
-              )
+              [
+                .resource_changes[]?
+                | select(.change.actions != ["no-op"])
+                | {
+                    address: .address,
+                    actions: .change.actions
+                  }
+              ]
               ==
-              ([
+              [
                 {
-                  "address": "azurerm_monitor_action_group.platform_alerts",
-                  "actions": ["create"]
-                },
-                {
-                  "address": "azurerm_monitor_scheduled_query_rules_alert_v2.failed_operations",
+                  "address": "azurerm_portal_dashboard.platform",
                   "actions": ["create"]
                 }
-              ] | sort_by(.address))
+              ]
             '
 
 
