@@ -61,7 +61,7 @@ jobs:
         env:
           ARM_USE_AZUREAD: "true"
           ARM_USE_CLI: "true"
-        run: terraform init -input=false
+        run: terraform init -backend=false -input=false
 
       - name: Terraform Validate
         working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
