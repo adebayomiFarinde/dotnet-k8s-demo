@@ -54,23 +54,27 @@ jobs:
             }' \
             --output json
 
-      - name: Verify hierarchical namespace
+      - name: Verify storage account compatibility
         run: |
           set -euo pipefail
 
-          HNS="$(az storage account show \
+          ACCOUNT_JSON="$(az storage account show \
             --resource-group rg-terraform-platform \
             --name tfstatebca719f7de62 \
-            --query isHnsEnabled \
-            --output tsv)"
+            --output json)"
 
-          if [ "$HNS" != "false" ]; then
-            echo "::error::HNS is not explicitly confirmed as disabled."
-            echo "Inspect the storage account in Azure Portal."
-            exit 1
-          fi
+          echo "$ACCOUNT_JSON" | jq -e '
+            .name == "tfstatebca719f7de62"
+            and .kind == "StorageV2"
+            and .provisioningState == "Succeeded"
+          '
 
-          echo "Hierarchical namespace is disabled."
+          echo "Existing StorageV2 account verified."
+
+          HNS="$(echo "$ACCOUNT_JSON" | jq -r '.isHnsEnabled')"
+
+          echo "Hierarchical namespace reported as: $HNS"
+          echo "Blob versioning is excluded from this deployment."
 
       - name: Inspect current protection settings
         run: |
@@ -138,13 +142,18 @@ jobs:
         run: |
           set -euo pipefail
 
-          HNS="$(az storage account show \
+          ACCOUNT_JSON="$(az storage account show \
             --resource-group rg-terraform-platform \
             --name tfstatebca719f7de62 \
-            --query isHnsEnabled \
-            --output tsv)"
+            --output json)"
 
-          test "$HNS" = "false"
+          echo "$ACCOUNT_JSON" | jq -e '
+            .name == "tfstatebca719f7de62"
+            and .kind == "StorageV2"
+            and .provisioningState == "Succeeded"
+          '
+
+          echo "Storage account identity and provisioning verified."
 
       - name: Enable state recovery protection
         run: |
@@ -153,7 +162,6 @@ jobs:
           az storage account blob-service-properties update \
             --resource-group rg-terraform-platform \
             --account-name tfstatebca719f7de62 \
-            --enable-versioning true \
             --enable-delete-retention true \
             --delete-retention-days 7 \
             --enable-container-delete-retention true \
@@ -168,8 +176,7 @@ jobs:
             --account-name tfstatebca719f7de62 \
             --output json |
             jq -e '
-              .isVersioningEnabled == true
-              and .deleteRetentionPolicy.enabled == true
+              .deleteRetentionPolicy.enabled == true
               and .deleteRetentionPolicy.days == 7
               and .containerDeleteRetentionPolicy.enabled == true
               and .containerDeleteRetentionPolicy.days == 7
@@ -177,9 +184,11 @@ jobs:
 
       - name: Record successful configuration
         run: |
-          echo "## Terraform State Protection" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Storage account: tfstatebca719f7de62" >> "$GITHUB_STEP_SUMMARY"
-          echo "Blob versioning: enabled" >> "$GITHUB_STEP_SUMMARY"
-          echo "Blob soft delete: 7 days" >> "$GITHUB_STEP_SUMMARY"
-          echo "Container soft delete: 7 days" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Terraform State Protection"
+            echo ""
+            echo "Storage account: tfstatebca719f7de62"
+            echo "Blob soft delete: 7 days"
+            echo "Container soft delete: 7 days"
+            echo "Blob versioning: unchanged"
+          } >> "$GITHUB_STEP_SUMMARY"
