@@ -60,8 +60,9 @@ jobs:
         working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
         env:
           ARM_USE_AZUREAD: "true"
-          ARM_USE_CLI: "true"
-        run: terraform init -backend=false -input=false
+          ARM_USE_OIDC: "true"
+          ARM_USE_CLI: "false"
+        run: terraform init -input=false
 
       - name: Terraform Validate
         working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
@@ -71,5 +72,6 @@ jobs:
         working-directory: terraform-platform-lab/environments/${{ matrix.environment }}
         env:
           ARM_USE_AZUREAD: "true"
-          ARM_USE_CLI: "true"
+          ARM_USE_OIDC: "true"
+          ARM_USE_CLI: "false"
         run: terraform plan -input=false -no-color
