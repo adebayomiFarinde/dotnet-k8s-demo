@@ -1,0 +1,144 @@
+name: Terraform Monitoring Drift Detection
+
+on:
+  workflow_dispatch:
+
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-monitoring-deployment
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: Detect Azure Monitoring Drift
+    runs-on: ubuntu-latest
+
+    environment: dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform-platform-lab/monitoring
+
+    env:
+      TF_IN_AUTOMATION: "true"
+
+      TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_alert_email: ${{ secrets.TF_VAR_ALERT_EMAIL }}
+      TF_VAR_resource_group_name: rg-platform-dev
+      TF_VAR_location: uksouth
+
+      ARM_USE_AZUREAD: "true"
+      ARM_USE_OIDC: "true"
+      ARM_USE_CLI: "false"
+
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false
+
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Initialize Terraform
+        env:
+          STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+
+          test -n "$STORAGE_ACCOUNT"
+
+          terraform init -input=false \
+            -backend-config="storage_account_name=$STORAGE_ACCOUNT"
+
+      - name: Validate Terraform
+        run: |
+          terraform fmt -check
+          terraform validate -no-color
+
+      - name: Detect infrastructure drift
+        id: drift
+        run: |
+          set -uo pipefail
+
+          set +e
+          terraform plan \
+            -input=false \
+            -detailed-exitcode \
+            -out=drift.tfplan \
+            -no-color
+
+          EXIT_CODE=$?
+          set -e
+
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+
+          case "$EXIT_CODE" in
+            0)
+              echo "No Terraform drift detected."
+              ;;
+            1)
+              echo "Terraform planning failed."
+              exit 1
+              ;;
+            2)
+              echo "Terraform detected proposed infrastructure changes."
+              ;;
+            *)
+              echo "Unexpected Terraform exit code: $EXIT_CODE"
+              exit 1
+              ;;
+          esac
+
+      - name: Generate drift summary
+        if: steps.drift.outputs.exit_code == '2'
+        run: |
+          set -euo pipefail
+
+          echo "## Terraform Monitoring Drift Detected" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          terraform show -json drift.tfplan |
+            jq -r '
+              .resource_changes[]?
+              | select(.change.actions != ["no-op"])
+              | "\(.address): \(.change.actions | join(","))"
+            ' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if drift detected
+        if: steps.drift.outputs.exit_code == '2'
+        run: |
+          echo "Terraform detected changes requiring investigation."
+          echo "No infrastructure changes were applied."
+          exit 1
+
+      - name: Confirm no drift
+        if: steps.drift.outputs.exit_code == '0'
+        run: |
+          echo "## Terraform Monitoring Drift Check" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "No changes detected." >> "$GITHUB_STEP_SUMMARY"
