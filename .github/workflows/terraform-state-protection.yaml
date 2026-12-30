@@ -1,0 +1,185 @@
+name: Terraform State Storage Protection
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Choose preflight or apply"
+        required: true
+        type: choice
+        default: preflight
+        options:
+          - preflight
+          - apply
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-state-protection
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Inspect Terraform State Storage
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    environment: dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Inspect storage account
+        run: |
+          set -euo pipefail
+
+          az storage account show \
+            --resource-group rg-terraform-platform \
+            --name tfstatebca719f7de62 \
+            --query '{
+              name:name,
+              kind:kind,
+              sku:sku.name,
+              hns:isHnsEnabled
+            }' \
+            --output json
+
+      - name: Verify hierarchical namespace
+        run: |
+          set -euo pipefail
+
+          HNS="$(az storage account show \
+            --resource-group rg-terraform-platform \
+            --name tfstatebca719f7de62 \
+            --query isHnsEnabled \
+            --output tsv)"
+
+          if [ "$HNS" != "false" ]; then
+            echo "::error::HNS is not explicitly confirmed as disabled."
+            echo "Inspect the storage account in Azure Portal."
+            exit 1
+          fi
+
+          echo "Hierarchical namespace is disabled."
+
+      - name: Inspect current protection settings
+        run: |
+          set -euo pipefail
+
+          az storage account blob-service-properties show \
+            --resource-group rg-terraform-platform \
+            --account-name tfstatebca719f7de62 \
+            --query '{
+              versioning:isVersioningEnabled,
+              blobSoftDelete:deleteRetentionPolicy,
+              containerSoftDelete:containerDeleteRetentionPolicy
+            }' \
+            --output json
+
+      - name: Check deployment identity permissions
+        run: |
+          set -euo pipefail
+
+          OBJECT_ID="$(az ad sp show \
+            --id "${{ secrets.AZURE_CLIENT_ID }}" \
+            --query id \
+            --output tsv)"
+
+          az role assignment list \
+            --assignee-object-id "$OBJECT_ID" \
+            --all \
+            --include-inherited \
+            --query '[].{
+              role:roleDefinitionName,
+              scope:scope
+            }' \
+            --output table
+
+      - name: Confirm preflight completed
+        run: |
+          echo "Storage protection preflight completed."
+          echo "No Azure resources were modified."
+
+  apply-protection:
+    name: Enable Terraform State Protection
+    needs: preflight
+
+    if: |
+      github.ref == 'refs/heads/main' &&
+      inputs.operation == 'apply'
+
+    runs-on: ubuntu-latest
+
+    environment: dev-apply
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Recheck storage compatibility
+        run: |
+          set -euo pipefail
+
+          HNS="$(az storage account show \
+            --resource-group rg-terraform-platform \
+            --name tfstatebca719f7de62 \
+            --query isHnsEnabled \
+            --output tsv)"
+
+          test "$HNS" = "false"
+
+      - name: Enable state recovery protection
+        run: |
+          set -euo pipefail
+
+          az storage account blob-service-properties update \
+            --resource-group rg-terraform-platform \
+            --account-name tfstatebca719f7de62 \
+            --enable-versioning true \
+            --enable-delete-retention true \
+            --delete-retention-days 7 \
+            --enable-container-delete-retention true \
+            --container-delete-retention-days 7
+
+      - name: Verify recovery settings
+        run: |
+          set -euo pipefail
+
+          az storage account blob-service-properties show \
+            --resource-group rg-terraform-platform \
+            --account-name tfstatebca719f7de62 \
+            --output json |
+            jq -e '
+              .isVersioningEnabled == true
+              and .deleteRetentionPolicy.enabled == true
+              and .deleteRetentionPolicy.days == 7
+              and .containerDeleteRetentionPolicy.enabled == true
+              and .containerDeleteRetentionPolicy.days == 7
+            '
+
+      - name: Record successful configuration
+        run: |
+          echo "## Terraform State Protection" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Storage account: tfstatebca719f7de62" >> "$GITHUB_STEP_SUMMARY"
+          echo "Blob versioning: enabled" >> "$GITHUB_STEP_SUMMARY"
+          echo "Blob soft delete: 7 days" >> "$GITHUB_STEP_SUMMARY"
+          echo "Container soft delete: 7 days" >> "$GITHUB_STEP_SUMMARY"
