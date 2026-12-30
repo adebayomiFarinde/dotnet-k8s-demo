@@ -2,6 +2,11 @@ name: Terraform Monitoring Deployment
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_changes:
+        description: "Approved Terraform resource changes as compact JSON"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      
 
     outputs:
       checksum: ${{ steps.metadata.outputs.checksum }}
@@ -106,8 +112,20 @@ jobs:
         run: |
           set -euo pipefail
 
-          terraform show -json tfplan |
+          printf '%s' "$EXPECTED_CHANGES" |
             jq -e '
+              type == "array"
+              and all(.[];
+                type == "object"
+                and (.address | type == "string")
+                and (.actions | type == "array")
+                and (.actions | length > 0)
+                and all(.actions[]; type == "string")
+              )
+            ' > /dev/null
+
+          terraform show -json tfplan |
+            jq -e --argjson expected "$EXPECTED_CHANGES" '
               [
                 .resource_changes[]?
                 | select(.change.actions != ["no-op"])
@@ -116,13 +134,9 @@ jobs:
                     actions: .change.actions
                   }
               ]
+              | sort_by(.address)
               ==
-              [
-                {
-                  "address": "azurerm_portal_dashboard.platform",
-                  "actions": ["update"]
-                }
-              ]
+              ($expected | sort_by(.address))
             '
 
 
@@ -188,6 +202,7 @@ jobs:
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      EXPECTED_CHANGES: ${{ inputs.expected_changes }}
 
     steps:
       - name: Checkout approved commit
@@ -261,8 +276,20 @@ jobs:
         run: |
           set -euo pipefail
 
-          terraform show -json tfplan |
+          printf '%s' "$EXPECTED_CHANGES" |
             jq -e '
+              type == "array"
+              and all(.[];
+                type == "object"
+                and (.address | type == "string")
+                and (.actions | type == "array")
+                and (.actions | length > 0)
+                and all(.actions[]; type == "string")
+              )
+            ' > /dev/null
+
+          terraform show -json tfplan |
+            jq -e --argjson expected "$EXPECTED_CHANGES" '
               [
                 .resource_changes[]?
                 | select(.change.actions != ["no-op"])
@@ -271,13 +298,9 @@ jobs:
                     actions: .change.actions
                   }
               ]
+              | sort_by(.address)
               ==
-              [
-                {
-                  "address": "azurerm_portal_dashboard.platform",
-                  "actions": ["update"]
-                }
-              ]
+              ($expected | sort_by(.address))
             '
 
 
