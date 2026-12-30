@@ -36,6 +36,8 @@ jobs:
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.10.5
 
       - name: Check Terraform formatting
         run: terraform fmt -check -recursive terraform-platform-lab
